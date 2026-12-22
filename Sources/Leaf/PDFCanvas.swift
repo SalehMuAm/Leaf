@@ -13,8 +13,9 @@ struct PDFCanvas: NSViewRepresentable {
         store.pdfView = view
         view.displayBox = .cropBox
         view.displaysPageBreaks = true
-        view.pageBreakMargins = NSEdgeInsets(top: 18, left: 20, bottom: 18, right: 20)
-        view.pageShadowsEnabled = true
+        // The page runs to the window's edges; only a sliver of cover separates pages.
+        view.pageBreakMargins = NSEdgeInsets(top: 0, left: 0, bottom: 8, right: 0)
+        view.pageShadowsEnabled = false
         view.interpolationQuality = .high
         view.minScaleFactor = 0.10
         view.maxScaleFactor = 8
@@ -42,6 +43,7 @@ struct PDFCanvas: NSViewRepresentable {
         weak var store: DocumentStore?
         private var observers: [NSObjectProtocol] = []
         private var keyMonitor: Any?
+        private var mouseMonitor: Any?
 
         init(store: DocumentStore) { self.store = store }
 
@@ -53,6 +55,14 @@ struct PDFCanvas: NSViewRepresentable {
                     return self.handleKeyEvent(event, in: view)
                 }
                 return handled ? nil : event
+            }
+            // PDFKit's document view swallows the mouse-up that ends a selection.
+            mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak view] event in
+                MainActor.assumeIsolated {
+                    guard let view, event.window === view.window else { return }
+                    DispatchQueue.main.async { view.publishSelectionAnchor() }
+                }
+                return event
             }
             for name in [Notification.Name.PDFViewPageChanged, .PDFViewScaleChanged, .PDFViewSelectionChanged] {
                 observers.append(center.addObserver(forName: name, object: view, queue: .main) { [weak self, weak view] notification in
@@ -79,6 +89,7 @@ struct PDFCanvas: NSViewRepresentable {
                         }
                         if notificationName == .PDFViewSelectionChanged {
                             store.selectionAvailable = !(view.currentSelection?.string ?? "").isEmpty
+                            if !store.selectionAvailable, store.selectionAnchor != nil { store.selectionAnchor = nil }
                         }
                     }
                 })
@@ -89,6 +100,9 @@ struct PDFCanvas: NSViewRepresentable {
                     guard let view, let clip = notification.object as? NSClipView,
                           clip.isDescendant(of: view) else { return }
                     view.cancelTransientInteractions()
+                    DispatchQueue.main.async { [weak view] in
+                        if view?.store?.selectionAnchor != nil { view?.store?.selectionAnchor = nil }
+                    }
                 }
             })
             observers.append(center.addObserver(forName: .PDFViewAnnotationWillHit,
@@ -151,6 +165,8 @@ struct PDFCanvas: NSViewRepresentable {
         func stopObserving() {
             if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
             keyMonitor = nil
+            if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+            mouseMonitor = nil
             for observer in observers { NotificationCenter.default.removeObserver(observer) }
             observers.removeAll()
         }
@@ -162,6 +178,7 @@ final class LeafPDFView: PDFView {
     weak var store: DocumentStore?
     private var fitScheduled = false
     private var lastViewportSize = NSSize.zero
+    private var fittedViewport = NSSize.zero
     private var appliedLayout: ReadingLayout?
     private var placingText = false
     private var cursorRevision = -1
@@ -217,6 +234,7 @@ final class LeafPDFView: PDFView {
         if document !== store.document {
             cancelTransientInteractions()
             document = store.document
+            fittedViewport = .zero
             if let page = document?.page(at: store.currentPageIndex) { go(to: page) }
             applyReadingLayout(store.layout)
             scheduleFit()
@@ -228,9 +246,8 @@ final class LeafPDFView: PDFView {
         } else if appliedLayout != store.layout {
             applyReadingLayout(store.layout)
         }
-        if backgroundColor != store.canvasTheme.backgroundColor {
-            backgroundColor = store.canvasTheme.backgroundColor
-        }
+        let surround = store.canvasTheme.backgroundColor(for: store.cloth)
+        if backgroundColor != surround { backgroundColor = surround }
         if appliedDrawingTool != store.activeDrawingTool || cursorRevision != store.pageRevision {
             cancelTransientInteractions()
         }
@@ -273,6 +290,7 @@ final class LeafPDFView: PDFView {
 
     override func layout() {
         super.layout()
+        bareScrollView()
         let size = scrollView?.contentSize ?? bounds.size
         if size != lastViewportSize {
             cancelTransientInteractions()
@@ -304,8 +322,12 @@ final class LeafPDFView: PDFView {
         // margins. Single-page and two-up layouts also add outer document margins.
         // Read that actual geometry instead of subtracting fixed screen margins,
         // which causes overflow as soon as the fitted scale exceeds 100%.
-        pageSize.width += pageBreakMargins.left + pageBreakMargins.right
-        pageSize.height += pageBreakMargins.top + pageBreakMargins.bottom
+        // Along the scrolling direction the gap to the next page can sit offscreen,
+        // which leaves the page itself touching both edges of the window.
+        let scrollsVertically = displayMode == .singlePageContinuous && displayDirection == .vertical
+        let scrollsHorizontally = displayMode == .singlePageContinuous && displayDirection == .horizontal
+        if !scrollsHorizontally { pageSize.width += pageBreakMargins.left + pageBreakMargins.right }
+        if !scrollsVertically { pageSize.height += pageBreakMargins.top + pageBreakMargins.bottom }
         if let intrinsic = documentView?.bounds.size, intrinsic.width > 0, intrinsic.height > 0 {
             if displayMode == .singlePage || displayMode == .twoUp {
                 pageSize = intrinsic
@@ -319,14 +341,25 @@ final class LeafPDFView: PDFView {
         let heightScale = viewport.height / max(1, pageSize.height)
         let scale: CGFloat
         switch store.fitMode {
-        case .page: scale = min(widthScale, heightScale)
+        case .page:
+            let whole = min(widthScale, heightScale)
+            // A window shaped to its page is out by a rounded pixel. Fill the width
+            // and let that pixel scroll, so no line of cover shows beside the page.
+            scale = scrollsVertically && widthScale > whole && widthScale / whole < 1.004 ? widthScale : whole
         case .width: scale = widthScale
         case .height: scale = heightScale
         case .actual: scale = 1
         case .custom: return
         }
         let clamped = min(maxScaleFactor, max(minScaleFactor, scale))
-        if abs(scaleFactor - clamped) > 0.002 { scaleFactor = clamped }
+        let rescaled = abs(scaleFactor - clamped) > 0.0005
+        if rescaled { scaleFactor = clamped }
+        // PDFKit holds the old scroll offset while the window changes shape around
+        // it. When a whole page is meant to be showing, put that page back in place.
+        if fittedViewport != viewport || rescaled {
+            fittedViewport = viewport
+            if store.fitMode == .page || (store.fitMode == .height && scrollsVertically) { go(to: page) }
+        }
         let percent = Int((scaleFactor * 100).rounded())
         if store.zoomPercent != percent { store.zoomPercent = percent }
     }
@@ -339,6 +372,32 @@ final class LeafPDFView: PDFView {
 
     private var scrollView: NSScrollView? {
         documentView?.enclosingScrollView ?? subviews.compactMap { $0 as? NSScrollView }.first
+    }
+
+    /// Offer the marking actions beside a selection once the drag has finished.
+    func publishSelectionAnchor() {
+        guard let store else { return }
+        guard store.activeDrawingTool == nil, store.pendingTextBox == nil,
+              let selection = currentSelection, !(selection.string ?? "").isEmpty,
+              let page = selection.pages.first else {
+            if store.selectionAnchor != nil { store.selectionAnchor = nil }
+            return
+        }
+        var rect = convert(selection.bounds(for: page), from: page)
+        if !isFlipped { rect.origin.y = bounds.height - rect.maxY }
+        let visible = rect.intersection(CGRect(origin: .zero, size: bounds.size))
+        let anchor = visible.isNull ? nil : visible
+        if store.selectionAnchor != anchor { store.selectionAnchor = anchor }
+    }
+
+    /// The scroller's job belongs to the fore-edge, and the title bar is ours to
+    /// cover, so PDFKit must not inset the page or draw over its right-hand side.
+    private func bareScrollView() {
+        guard let scrollView else { return }
+        if scrollView.automaticallyAdjustsContentInsets { scrollView.automaticallyAdjustsContentInsets = false }
+        if scrollView.contentInsets.top != 0 { scrollView.contentInsets = NSEdgeInsetsZero }
+        if scrollView.hasVerticalScroller { scrollView.hasVerticalScroller = false }
+        if scrollView.scrollerStyle != .overlay { scrollView.scrollerStyle = .overlay }
     }
 
     override var scaleFactor: CGFloat {
@@ -547,6 +606,10 @@ final class LeafPDFView: PDFView {
         }
         if store?.pendingTextBox != nil {
             store?.cancelTextPlacement()
+            return true
+        }
+        if store?.isMarking == true {
+            store?.endDrawing()
             return true
         }
         return false

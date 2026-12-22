@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Redesigned around the page. The toolbar, status bar, and permanent sidebar are gone; controls arrive when the pointer reaches an edge of the window.
+- Opening a PDF shapes the window to its first page.
+- Recent documents stand on a shelf as cloth-bound books, each with its own colour.
+- Highlight, Note, and Copy appear beside selected text.
+- Focus mode is replaced by its opposite, Keep Controls in View (Command-Shift-F).
+- Search results no longer begin or end in the middle of a word.
+- New icon and welcome PDF.
+
 ## 1.2.1 — Public beta
 
 First public beta of Leaf, a native macOS PDF reader and annotation editor. Code, documentation, and included assets are available under the MIT license.
