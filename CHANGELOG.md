@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.2 — Unreleased
 
 - Redesigned around the page. The toolbar, status bar, and permanent sidebar are gone; controls arrive when the pointer reaches an edge of the window.
 - Opening a PDF shapes the window to its first page.
@@ -9,6 +9,8 @@
 - Focus mode is replaced by its opposite, Keep Controls in View (Command-Shift-F).
 - Search results no longer begin or end in the middle of a word.
 - New icon and welcome PDF.
+- Add a disk image with an Applications shortcut, so Leaf is installed where Finder's **Open With** chooser looks for it.
+- Add `scripts/install-app.sh` to build Leaf, install it in Applications, and register it as a PDF app.
 
 ## 1.2.1 — Public beta
 

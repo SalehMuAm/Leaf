@@ -40,7 +40,9 @@ Choose the pencil at the top of the window (or use **Annotate**) for the pen and
 
 ## Install
 
-Download the Apple silicon (`arm64`) ZIP from [Releases](https://github.com/SalehMuAm/Leaf/releases), unzip it, and move **Leaf.app** to **Applications**. Release assets include a SHA-256 checksum file.
+Download the Apple silicon (`arm64`) disk image (`.dmg`) from [Releases](https://github.com/SalehMuAm/Leaf/releases), open it, and drag **Leaf** onto the **Applications** shortcut. Release 1.2.1 has only a ZIP: unzip it and move **Leaf.app** to **Applications** yourself. Release assets include SHA-256 checksum files.
+
+To open PDFs in Leaf by default, select a PDF in Finder, press Command-I, choose **Leaf** under **Open with**, then click **Change All…**. Install Leaf in Applications first: that is where Finder's app chooser looks.
 
 The initial beta uses an ad hoc signature and is **not notarized by Apple**. macOS may block the downloaded app; building from source is available below. Developer ID signing and notarization remain release follow-ups. See Apple's [guidance for opening apps from outside the App Store](https://support.apple.com/en-us/102445).
 
@@ -51,17 +53,19 @@ Requires macOS 14 or newer and Apple's Swift toolchain (Xcode or Command Line To
 ```bash
 git clone https://github.com/SalehMuAm/Leaf.git
 cd Leaf
-./scripts/build-app.sh
-open dist/Leaf.app
+./scripts/install-app.sh
+open /Applications/Leaf.app
 ```
 
-For a faster development build, use `./scripts/build-app.sh --debug`. The app is signed locally with an ad hoc signature. Copy `dist/Leaf.app` into your Applications folder if you want to keep it there.
+`install-app.sh` builds Leaf, puts it in Applications, and registers it with Finder as a PDF app. To build without installing, run `./scripts/build-app.sh`; the app is left in `dist/Leaf.app`.
+
+For a faster development build, use `./scripts/build-app.sh --debug`. The app is signed locally with an ad hoc signature.
 
 ```bash
 swift run Leaf
 ```
 
-You can also open `Package.swift` in Xcode. The welcome PDF and icon resources are bundled by SwiftPM, so launching from another working directory works. See [release instructions](docs/RELEASING.md) to create ZIPs and checksums or configure Developer ID signing.
+You can also open `Package.swift` in Xcode. The welcome PDF and icon resources are bundled by SwiftPM, so launching from another working directory works. See [release instructions](docs/RELEASING.md) to create disk images, ZIPs, and checksums or configure Developer ID signing.
 
 ## Keyboard shortcuts
 
