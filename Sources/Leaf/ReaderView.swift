@@ -19,7 +19,6 @@ struct ReaderView: View {
     @State private var isDropTarget = false
     @FocusState private var searchFocused: Bool
     @FocusState private var pageFieldFocused: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     // Controls that only a pointer can summon would be lost to VoiceOver.
@@ -27,6 +26,7 @@ struct ReaderView: View {
     private var stripShown: Bool {
         stripPinned || chrome.shown.contains(.top) || chrome.shown.contains(.left)
     }
+    private var trayShown: Bool { store.isMarking || store.pendingTextBox != nil }
     private var boardShown: Bool { store.showSidebar || chrome.shown.contains(.left) }
 
     var body: some View {
@@ -92,30 +92,25 @@ struct ReaderView: View {
             ForeEdge(store: store, isShown: chrome.shown.contains(.right))
                 .padding(.top, stripShown ? LeafStyle.stripHeight : 0)
 
-            if boardShown {
-                CoverBoard(store: store, tab: $boardTab, searchFocused: $searchFocused)
+            // One movement: the board slides out from under the strip as the strip comes down.
+            Drawer(edge: .leading, isOpen: boardShown, travel: LeafStyle.boardWidth + 28) {
+                CoverBoard(store: store, tab: $boardTab, searchFocused: $searchFocused, isShown: boardShown)
                     .frame(width: LeafStyle.boardWidth)
-                    .transition(reduceMotion ? .opacity : .coverSwing)
             }
-            if stripShown || boardShown {
+            Drawer(edge: .top, isOpen: stripShown || boardShown, travel: LeafStyle.stripHeight + 14) {
                 TopStrip(store: store, chrome: chrome, pageFieldFocused: $pageFieldFocused,
                          isPinned: stripPinned,
                          find: revealSearch, addTextBox: addTextBox, extract: { activeSheet = .extraction })
-                    .transition(reduceMotion ? .opacity : .move(edge: .top))
             }
-            if store.isMarking || store.pendingTextBox != nil {
+            Drawer(edge: .bottom, isOpen: trayShown, travel: 150) {
                 MarkTray(store: store, addNote: presentNote, addTextBox: addTextBox)
                     .padding(.bottom, 18)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             if isDropTarget {
                 Rectangle().strokeBorder(store.cloth.mark, lineWidth: 8).allowsHitTesting(false)
             }
         }
-        .animation(.spring(duration: 0.38, bounce: 0), value: boardShown)
-        .animation(.spring(duration: 0.24, bounce: 0), value: stripShown)
-        .animation(.spring(duration: 0.28, bounce: 0.08), value: store.isMarking || store.pendingTextBox != nil)
     }
 
     private func documentDidChange() {
@@ -142,7 +137,7 @@ struct ReaderView: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel") { activeSheet = nil; noteText = "" }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { activeSheet = nil; noteText = "" }.keyboardShortcut(.cancelAction).tint(.primary)
                 Button("Add Note") {
                     if store.addNote(text: noteText) {
                         noteText = ""

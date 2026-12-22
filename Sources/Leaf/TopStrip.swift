@@ -41,9 +41,15 @@ struct TopStrip: View {
             Button {
                 chrome.flapIsOpen = false
                 if store.isMarking { store.endDrawing() } else { store.isMarking = true }
-            } label: { Image(systemName: "pencil.tip") }
-                .buttonStyle(StampedButtonStyle(cloth: cloth, isOn: store.isMarking))
-                .help("Mark up").accessibilityLabel("Mark up")
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "pencil.and.ruler")
+                    Text("Tools").fixedSize()
+                }
+            }
+                .buttonStyle(StampedButtonStyle(cloth: cloth, isOn: store.isMarking, width: nil))
+                .help("Highlight, notes, text boxes, pen and shapes").accessibilityLabel("Tools")
+                .accessibilityAddTraits(store.isMarking ? .isSelected : [])
             moreMenu
         }
         .foregroundStyle(cloth.ink)
@@ -139,10 +145,12 @@ private struct ViewFlap: View {
                         .accessibilityAddTraits(store.fitMode == mode ? .isSelected : [])
                 }
             }
-            row("Layout") {
+            HStack(spacing: 0) {
                 ForEach(ReadingLayout.allCases) { layout in
-                    Button { store.setLayout(layout) } label: { Image(systemName: layout.systemImage) }
-                        .buttonStyle(StampedButtonStyle(cloth: cloth, isOn: store.layout == layout, width: 34))
+                    Button { store.setLayout(layout) } label: {
+                        ToolLabel(title: layout.caption, symbol: layout.systemImage).frame(maxWidth: .infinity)
+                    }
+                        .buttonStyle(ToolCellStyle(cloth: cloth, isOn: store.layout == layout))
                         .help(layout.label).accessibilityLabel(layout.label)
                         .accessibilityAddTraits(store.layout == layout ? .isSelected : [])
                 }

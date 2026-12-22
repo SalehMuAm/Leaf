@@ -30,13 +30,12 @@ trap 'rm -rf "$stage_dir"' EXIT
 app_path="$stage_dir/Leaf.app"
 mkdir -p "$app_path/Contents/MacOS" "$app_path/Contents/Resources"
 cp "$bin_path/Leaf" "$app_path/Contents/MacOS/Leaf"
+# Local symbols are two thirds of the executable and are not needed to run it.
+# The unstripped copy stays in .build for reading crash reports.
+if [[ "$configuration" == release ]]; then
+  strip -x "$app_path/Contents/MacOS/Leaf"
+fi
 cp Resources/Leaf.icns Resources/LeafMark.png Resources/Welcome.pdf "$app_path/Contents/Resources/"
-# Preserve SwiftPM's resource bundle as well as the native app's direct resources.
-for bundle in "$bin_path"/*.bundle; do
-  if [[ -d "$bundle" ]]; then
-    ditto "$bundle" "$app_path/Contents/Resources/$(basename "$bundle")"
-  fi
-done
 if [[ -f LICENSE ]]; then
   cp LICENSE "$app_path/Contents/Resources/LICENSE"
 fi

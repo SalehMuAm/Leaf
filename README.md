@@ -29,12 +29,12 @@ Leaf is an annotation editor. It does not rewrite or reflow a PDF's existing tex
 
 Find **Add Text Box…** and **Extract Pages…** in the **…** menu at the top of the window. Text boxes also live in **Annotate**; extraction is available in **File**. Extraction accepts entries such as `1–3, 5` and saves selected pages in document order, including their annotations.
 
-Choose the pencil at the top of the window (or use **Annotate**) for the pen and shape tools. A tray appears at the foot of the page; pick a tool and drag on the page to add a mark. Choose **Done** or press Escape to return to reading. Right-click a drawing to delete it. Escape during a drag cancels the current mark without changing the PDF.
+Choose **Tools** at the top of the window (or use **Annotate**) for highlights, text boxes, notes, the pen, and shapes. A tray appears at the foot of the page with every tool named; pick the pen or a shape and drag on the page to add a mark. Choose **Done** or press Escape to return to reading. Right-click a drawing to delete it. Escape during a drag cancels the current mark without changing the PDF.
 
 <details>
 <summary>See the drawing tools</summary>
 
-![Leaf's markup tray with a pen, rectangle, ellipse, line, arrow, color, and stroke width](docs/images/drawing-tools.png)
+![Leaf's tool tray: highlight, text box, note, pen, rectangle, ellipse, line, and arrow, with colors and line widths above](docs/images/drawing-tools.png)
 
 </details>
 

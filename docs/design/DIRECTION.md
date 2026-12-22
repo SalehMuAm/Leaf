@@ -34,11 +34,11 @@ rail, PDF red, and (for an app called Leaf) sage green and cream.
 | Reach | What arrives | Leaves when |
 |---|---|---|
 | Nothing | The page, edge to edge. The window takes the page's shape. No title, no traffic lights | |
-| Top edge | The strip: window buttons, title, page number, find, view, mark up, more | the pointer moves away |
+| Top edge | The strip: window buttons, title, page number, find, view, Tools, more | the pointer moves away |
 | Left edge | The cover board: title, contents, pages, find | the pointer moves away, unless kept open |
 | Right edge | The fore-edge: every page as a leaf, swelling under the pointer. Click or drag to riffle | the pointer moves away |
 | Select text | Highlight, Note, Copy beside the selection | the selection goes |
-| Mark up | The tray at the foot of the page | Done or Escape |
+| Tools | The tray at the foot of the page, every tool named. Colour and width appear with the pen and shapes | Done or Escape |
 
 Rules: a short dwell before arriving, so crossing the edge does not flash; a
 longer one before leaving; never leave while a menu is open or a field is being
@@ -61,8 +61,11 @@ typed in. "Keep Controls in View" and VoiceOver pin everything.
 ## Signature
 
 **The cover closes over the page.** Trigger: pointer reaches the left edge.
-0 ms the board hangs edge-on at the spine; it swings through 80 degrees and lies
-flat by 380 ms, its shadow falling on the page. Reduced motion: a cross-fade.
+The board slides out from the spine in 340 ms, its shadow falling on the page, and
+the strip comes down with it as one movement. It leaves in 300 ms and can turn
+round partway. Reduced motion: a cross-fade.
+An earlier version swung the board open in 3D. It covered most of its width in two
+frames and then crawled, so it read as a jump.
 The riffle on the right edge gives one alignment tap per page while dragging.
 
 ## Keep / change
@@ -78,4 +81,5 @@ Changed, for the owner to confirm:
    "Keep Controls in View", its opposite.
 2. The status bar is gone. "Edited" sits beside the title, page count in the strip.
 3. Opening a file reshapes the window to the page.
-4. New icon and welcome PDF; the sage leaf mark is retired.
+4. New welcome PDF, and a new icon: a green leaf lying on a stack of leaf-shaped
+   pages, so it shows both things the name means.

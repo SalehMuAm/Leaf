@@ -8,7 +8,13 @@
 - Highlight, Note, and Copy appear beside selected text.
 - Focus mode is replaced by its opposite, Keep Controls in View (Command-Shift-F).
 - Search results no longer begin or end in the middle of a word.
-- New icon and welcome PDF.
+- New icon, a leaf lying on a stack of leaf-shaped pages, and a new welcome PDF.
+- **Tools**, at the top of the window, opens a tray where every tool is named: highlight, text box, note, pen, and shapes.
+- Continuous scrolling keeps its scale and place when it passes onto a page of another size.
+- In the sideways layout, an ordinary mouse wheel moves along the pages, and changing layout keeps the page you are on.
+- The reading layouts are named in the view options.
+- The app is under half its previous size: debugging symbols and a second copy of its resources are no longer shipped.
+- The controls slide in and out, and turn round partway if the pointer does.
 - Add a disk image with an Applications shortcut, so Leaf is installed where Finder's **Open With** chooser looks for it.
 - Add `scripts/install-app.sh` to build Leaf, install it in Applications, and register it as a PDF app.
 

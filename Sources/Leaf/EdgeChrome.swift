@@ -42,14 +42,17 @@ final class EdgeChrome: ObservableObject {
 
     var isDrawing = false
     var arrivalDelay: Duration = .milliseconds(70)
-    var departureDelay: Duration = .milliseconds(380)
-    static let flapHeight: CGFloat = 236
+    var departureDelay: Duration = .milliseconds(220)
+    /// Overshooting the window, into the menu bar above it say, is usually a slip.
+    var overshootDelay: Duration = .milliseconds(650)
+    static let flapHeight: CGFloat = 252
 
     private var holds: Set<Hold> = []
     private var wanted: Set<WindowEdge> = []
     private var pointer: (point: CGPoint, size: CGSize)?
     private var pending: Task<Void, Never>?
     private var pendingTarget: Set<WindowEdge>?
+    private var pendingIsOvershoot = false
 
     func pointerMoved(to point: CGPoint, in size: CGSize) {
         pointer = (point, size)
@@ -99,10 +102,12 @@ final class EdgeChrome: ObservableObject {
         else if holds.isEmpty { target = wanted }
         else { target = shown }
         guard target != shown else { cancelPending(); return }
-        guard target != pendingTarget else { return }
+        let isOvershoot = pointer == nil
+        guard target != pendingTarget || isOvershoot != pendingIsOvershoot else { return }
         pending?.cancel()
         pendingTarget = target
-        let delay = arrivals.isEmpty ? departureDelay : arrivalDelay
+        pendingIsOvershoot = isOvershoot
+        let delay = !arrivals.isEmpty ? arrivalDelay : (pointer == nil ? overshootDelay : departureDelay)
         pending = Task { [weak self] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }

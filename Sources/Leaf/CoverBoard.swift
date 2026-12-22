@@ -13,6 +13,7 @@ struct CoverBoard: View {
     @ObservedObject var store: DocumentStore
     @Binding var tab: BoardTab
     var searchFocused: FocusState<Bool>.Binding
+    let isShown: Bool
 
     private var cloth: Cloth { store.cloth }
 
@@ -100,7 +101,8 @@ struct CoverBoard: View {
                 .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 24)
             }
             .scrollIndicators(.never)
-            .onChange(of: store.currentPageIndex) { _, index in proxy.scrollTo(index) }
+            .onChange(of: store.currentPageIndex) { _, index in if isShown { proxy.scrollTo(index) } }
+            .onChange(of: isShown) { _, shown in if shown { proxy.scrollTo(store.currentPageIndex, anchor: .center) } }
             .onAppear { proxy.scrollTo(store.currentPageIndex, anchor: .center) }
         }
     }
@@ -122,6 +124,8 @@ struct CoverBoard: View {
             .frame(height: 32)
             .overlay(alignment: .bottom) { Rectangle().fill(cloth.ink.opacity(searchFocused.wrappedValue ? 1 : 0.5)).frame(height: 1.5) }
             .padding(.horizontal, 20)
+            // The pause before a search starts is part of the search, not an empty result.
+            .onChange(of: store.searchQuery) { _, query in if !query.isEmpty { store.isSearching = true } }
             .task(id: store.searchQuery) {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard !Task.isCancelled else { return }
@@ -185,24 +189,6 @@ extension String {
     var spineTitle: String {
         let words = split(whereSeparator: { $0 == "_" || $0.isWhitespace })
         return words.isEmpty ? self : words.joined(separator: " ")
-    }
-}
-
-/// A board turning on its left edge until it lies flat over the page.
-private struct CoverSwing: ViewModifier, Animatable {
-    var angle: Double
-    var animatableData: Double { get { angle } set { angle = newValue } }
-
-    func body(content: Content) -> some View {
-        content
-            .overlay(Color.black.opacity(min(0.5, abs(angle) / 130)).allowsHitTesting(false))
-            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 0.45)
-    }
-}
-
-extension AnyTransition {
-    static var coverSwing: AnyTransition {
-        .modifier(active: CoverSwing(angle: -88), identity: CoverSwing(angle: 0))
     }
 }
 

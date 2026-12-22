@@ -37,6 +37,15 @@ enum ReadingLayout: String, CaseIterable, Identifiable {
         case .twoUp: return "Two pages"
         }
     }
+    /// Short enough to sit under its picture.
+    var caption: String {
+        switch self {
+        case .vertical: return "Vertical"
+        case .horizontal: return "Horizontal"
+        case .single: return "One page"
+        case .twoUp: return "Two pages"
+        }
+    }
     var systemImage: String {
         switch self {
         case .vertical: return "rectangle.split.1x2"
@@ -147,7 +156,7 @@ final class DocumentStore: NSObject, ObservableObject {
     @Published var pendingTextBox: TextBoxDraft?
     @Published var editingTextBox: PDFAnnotation?
     @Published var activeDrawingTool: DrawingTool?
-    @Published var drawingColor: NSColor = .systemRed
+    @Published var drawingColor = NSColor(leafHex: 0xD7301F)
     @Published var drawingLineWidth: CGFloat = 2
 
     weak var pdfView: LeafPDFView?
@@ -429,7 +438,7 @@ final class DocumentStore: NSObject, ObservableObject {
         commitPendingEdits()
         currentPageIndex = boundedIndex
         pdfView?.go(to: page)
-        pdfView?.scheduleFit()
+        pdfView?.pageDidTurn()
         captureVisibleWidgets()
     }
 
@@ -458,7 +467,7 @@ final class DocumentStore: NSObject, ObservableObject {
 
     func setFitMode(_ mode: FitMode) {
         fitMode = mode
-        pdfView?.scheduleFit()
+        pdfView?.fitFromCommand(alignsPage: mode == .page)
     }
 
     func setLayout(_ mode: ReadingLayout) {

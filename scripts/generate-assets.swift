@@ -21,18 +21,10 @@ extension NSColor {
 let marigold = NSColor(hex: 0xF2B531)
 let ink = NSColor(hex: 0x1D1609)
 let cloth = NSColor(hex: 0xB93C1A)
-let coverBlue = NSColor(hex: 0x1F3FA8)
+let leafLight = NSColor(hex: 0x17705B)
+let leafDark = NSColor(hex: 0x0B4638)
 let muted = NSColor(hex: 0x6A6358)
 let hairline = NSColor(hex: 0xDAD4C8)
-
-func shape(_ points: [(CGFloat, CGFloat)]) -> NSBezierPath {
-    let path = NSBezierPath()
-    path.move(to: NSPoint(x: points[0].0, y: points[0].1))
-    points.dropFirst().forEach { path.line(to: NSPoint(x: $0.0, y: $0.1)) }
-    path.close()
-    path.lineJoinStyle = .round
-    return path
-}
 
 func withShadow(_ alpha: CGFloat, x: CGFloat, y: CGFloat, blur: CGFloat, _ draw: () -> Void) {
     NSGraphicsContext.saveGraphicsState()
@@ -45,33 +37,94 @@ func withShadow(_ alpha: CGFloat, x: CGFloat, y: CGFloat, blur: CGFloat, _ draw:
     NSGraphicsContext.restoreGraphicsState()
 }
 
-/// A page with its cloth cover swinging closed over it, in a 1024-point square.
+/// One half of the leaf, either side of its midrib. The base is at the origin and the tip straight above.
+let leafLength: CGFloat = 700
+let leafWidth: CGFloat = 250
+func leafHalf(_ side: CGFloat) -> NSBezierPath {
+    let path = NSBezierPath()
+    path.move(to: .zero)
+    path.curve(to: NSPoint(x: side * leafWidth, y: leafLength * 0.40),
+               controlPoint1: NSPoint(x: side * leafWidth * 0.62, y: leafLength * 0.02),
+               controlPoint2: NSPoint(x: side * leafWidth, y: leafLength * 0.20))
+    path.curve(to: NSPoint(x: 0, y: leafLength),
+               controlPoint1: NSPoint(x: side * leafWidth, y: leafLength * 0.66),
+               controlPoint2: NSPoint(x: side * leafWidth * 0.30, y: leafLength * 0.84))
+    path.close()
+    return path
+}
+
+/// A green leaf lying on a block of leaf-shaped pages, in a 1024-point square: both things
+/// the name means. The veins thicken and then drop out as it gets smaller.
 /// Shadow offsets ignore the context's scale, so they take it as an argument.
-func book(scale: CGFloat, detailed: Bool) {
-    let page = NSRect(x: 284, y: 252, width: 470, height: 540)
-    withShadow(0.30, x: 0, y: -12 * scale, blur: 26 * scale) {
-        NSColor.white.setFill()
-        page.fill()
+func leaf(scale: CGFloat, size: Int) {
+    let large = size >= 64
+    let context = NSGraphicsContext.current!.cgContext
+    let tilt = 36 * CGFloat.pi / 180
+    let whole = leafHalf(-1)
+    whole.append(leafHalf(1))
+
+    func stroke(_ color: NSColor, _ width: CGFloat, _ build: (NSBezierPath) -> Void) {
+        let path = NSBezierPath()
+        path.lineWidth = width
+        path.lineCapStyle = .round
+        build(path)
+        color.setStroke()
+        path.stroke()
     }
-    // The fore-edge: the other leaves, showing past the first.
-    if detailed {
-        for index in 0..<4 {
-            NSColor(hex: index % 2 == 0 ? 0xCFC8BA : 0xF6F1E6).setFill()
-            NSRect(x: page.maxX + CGFloat(index) * 9, y: page.minY + CGFloat(index + 1) * 5,
-                   width: 9, height: page.height - CGFloat(index + 1) * 10).fill()
+
+    context.saveGState()
+    context.translateBy(x: 330, y: 313)
+    context.scaleBy(x: 0.98, y: 0.98)
+
+    // The pages beneath, each a little further down and to the right.
+    let pages = large ? 5 : 2
+    let step: CGFloat = large ? 17 : 38
+    for index in (1...pages).reversed() {
+        context.saveGState()
+        context.translateBy(x: CGFloat(index) * step * 0.55, y: -CGFloat(index) * step)
+        context.rotate(by: -tilt)
+        let paper = NSColor(hex: index % 2 == 0 ? 0xCFC5AE : 0xFBF7EE)
+        if index == pages {
+            withShadow(0.30, x: 0, y: -14 * scale, blur: 30 * scale) { paper.setFill(); whole.fill() }
+        } else {
+            paper.setFill()
+            whole.fill()
+        }
+        context.restoreGState()
+    }
+
+    context.rotate(by: -tilt)
+    let rib: CGFloat = large ? 20 : (size >= 32 ? 34 : 56)
+    stroke(leafDark, rib * 1.6) {
+        $0.move(to: NSPoint(x: -24, y: -120))
+        $0.curve(to: .zero, controlPoint1: NSPoint(x: -8, y: -80), controlPoint2: NSPoint(x: 0, y: -40))
+    }
+    leafLight.setFill()
+    leafHalf(-1).fill()
+    leafDark.setFill()
+    leafHalf(1).fill()
+
+    let vein = NSColor(hex: 0xF6F1E6)
+    if size >= 32 {
+        let count = large ? 4 : 3
+        for (side, reaches) in [(CGFloat(-1), [0.80, 0.86, 0.66, 0.80]), (1, [0.88, 0.70, 0.86, 0.62])] {
+            for index in 0..<count {
+                let start = leafLength * (0.13 + 0.62 * CGFloat(index) / CGFloat(count))
+                let reach = leafWidth * CGFloat(reaches[index]) * (1 - 0.10 * CGFloat(index))
+                stroke(vein, large ? 15 : 28) {
+                    $0.move(to: NSPoint(x: 0, y: start))
+                    $0.curve(to: NSPoint(x: side * reach, y: start + reach * 0.62),
+                             controlPoint1: NSPoint(x: side * reach * 0.4, y: start + reach * 0.16),
+                             controlPoint2: NSPoint(x: side * reach * 0.8, y: start + reach * 0.40))
+                }
+            }
         }
     }
-    let cover = shape([(page.minX, page.minY), (page.minX, page.maxY), (566, page.maxY + 76), (566, page.minY - 76)])
-    NSGraphicsContext.saveGraphicsState()
-    page.clip()
-    withShadow(0.42, x: 26 * scale, y: 0, blur: 44 * scale) { coverBlue.setFill(); cover.fill() }
-    NSGraphicsContext.restoreGraphicsState()
-    NSGradient(starting: NSColor(hex: 0x162E80), ending: NSColor(hex: 0x2A4FC4))!.draw(in: cover, angle: 0)
-    // The hinge, pressed into the cloth beside the spine.
-    if detailed {
-        NSColor.black.withAlphaComponent(0.28).setFill()
-        shape([(316, 244), (316, 800), (326, 803), (326, 241)]).fill()
+    stroke(vein, rib) {
+        $0.move(to: NSPoint(x: 0, y: 14))
+        $0.line(to: NSPoint(x: 0, y: leafLength * 0.90))
     }
+    context.restoreGState()
 }
 
 func icon(size: Int, appIcon: Bool) -> Data {
@@ -98,7 +151,7 @@ func icon(size: Int, appIcon: Bool) -> Data {
         NSGraphicsContext.restoreGraphicsState()
         NSGradient(starting: NSColor(hex: 0xF9C64E), ending: NSColor(hex: 0xEDA91F))!.draw(in: tile, angle: -90)
     }
-    book(scale: scale, detailed: size >= 64)
+    leaf(scale: scale, size: size)
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
 }
@@ -224,7 +277,7 @@ page(1, ground: marigold) {
 page(2) {
     text("Reach for an edge", top: 62, size: 46, .stamp, leading: 1)
     let edges: [(String, String, String)] = [
-        ("top", "Top", "The way back to your shelf, the page number, find, page size and layout, mark up, and a menu for everything else. Type a page number to go straight there."),
+        ("top", "Top", "The way back to your shelf, the page number, find, page size and layout, the tools, and a menu for everything else. Type a page number to go straight there."),
         ("left", "Left", "The cover: contents, every page in miniature, and find. Click the pin to keep it open while you work."),
         ("right", "Right", "The edge of the book, one line for each page. Click to jump, or drag to riffle through.")
     ]
@@ -262,10 +315,10 @@ page(4) {
          top: 176, width: 460, size: 25, leading: 1.36)
     rule(top: 312)
     text("Draw", top: 330, width: 150, size: 20, .stamp, color: cloth, leading: 1.15)
-    text("The pencil at the top of the window brings out a tray with a pen, shapes and arrows. Press Escape to put it away.", x: 226, top: 331, width: 320, leading: 1.5)
+    text("Tools, at the top of the window, brings out a tray with a pen, shapes and arrows. Press Escape to put it away.", x: 226, top: 331, width: 320, leading: 1.5)
     rule(top: 416)
     text("Type", top: 434, width: 150, size: 20, .stamp, color: cloth, leading: 1.15)
-    text("Add a text box from the same tray. Drag it to move it, double-click it to edit.", x: 226, top: 435, width: 320, leading: 1.5)
+    text("Choose Text box in the same tray. Drag the text to move it, double-click it to edit.", x: 226, top: 435, width: 320, leading: 1.5)
     rule(top: 500)
     text("Save", top: 518, width: 150, size: 20, .stamp, color: cloth, leading: 1.15)
     text("Save appears beside the title once you change something. Save As leaves the original as it was. Marks are saved in the PDF, so other apps can show them too.", x: 226, top: 519, width: 320, leading: 1.5)

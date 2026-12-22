@@ -44,6 +44,7 @@ struct PDFCanvas: NSViewRepresentable {
         private var observers: [NSObjectProtocol] = []
         private var keyMonitor: Any?
         private var mouseMonitor: Any?
+        private var wheelMonitor: Any?
 
         init(store: DocumentStore) { self.store = store }
 
@@ -64,6 +65,14 @@ struct PDFCanvas: NSViewRepresentable {
                 }
                 return event
             }
+            // A wheel only turns one way. Let it travel along a row of pages too.
+            wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak view] event in
+                nonisolated(unsafe) var result = event
+                MainActor.assumeIsolated {
+                    if let view, event.window === view.window { result = view.turnedForRow(event) }
+                }
+                return result
+            }
             for name in [Notification.Name.PDFViewPageChanged, .PDFViewScaleChanged, .PDFViewSelectionChanged] {
                 observers.append(center.addObserver(forName: name, object: view, queue: .main) { [weak self, weak view] notification in
                     // PDFKit can notify during updateNSView. Publish on the next turn
@@ -79,7 +88,7 @@ struct PDFCanvas: NSViewRepresentable {
                             let index = document.index(for: page)
                             if index != NSNotFound, store.currentPageIndex != index {
                                 store.currentPageIndex = index
-                                view.scheduleFit()
+                                view.pageDidTurn()
                             }
                             store.captureVisibleWidgets()
                         }
@@ -100,6 +109,7 @@ struct PDFCanvas: NSViewRepresentable {
                     guard let view, let clip = notification.object as? NSClipView,
                           clip.isDescendant(of: view) else { return }
                     view.cancelTransientInteractions()
+                    view.rememberPlace()
                     DispatchQueue.main.async { [weak view] in
                         if view?.store?.selectionAnchor != nil { view?.store?.selectionAnchor = nil }
                     }
@@ -167,6 +177,8 @@ struct PDFCanvas: NSViewRepresentable {
             keyMonitor = nil
             if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
             mouseMonitor = nil
+            if let wheelMonitor { NSEvent.removeMonitor(wheelMonitor) }
+            wheelMonitor = nil
             for observer in observers { NotificationCenter.default.removeObserver(observer) }
             observers.removeAll()
         }
@@ -179,6 +191,10 @@ final class LeafPDFView: PDFView {
     private var fitScheduled = false
     private var lastViewportSize = NSSize.zero
     private var fittedViewport = NSSize.zero
+    /// The next fit brings the current page to the edge instead of keeping the place.
+    private var alignsPageOnFit = true
+    private var place: ReadingPlace?
+    private var rowScrollIsVertical = false
     private var appliedLayout: ReadingLayout?
     private var placingText = false
     private var cursorRevision = -1
@@ -235,6 +251,8 @@ final class LeafPDFView: PDFView {
             cancelTransientInteractions()
             document = store.document
             fittedViewport = .zero
+            alignsPageOnFit = true
+            place = nil
             if let page = document?.page(at: store.currentPageIndex) { go(to: page) }
             applyReadingLayout(store.layout)
             scheduleFit()
@@ -284,6 +302,7 @@ final class LeafPDFView: PDFView {
             displayDirection = .horizontal
         }
         layoutDocumentView()
+        alignsPageOnFit = true
         if let page { go(to: page) }
         scheduleFit()
     }
@@ -306,6 +325,7 @@ final class LeafPDFView: PDFView {
             guard let self else { return }
             self.fitScheduled = false
             self.applyFit()
+            self.rememberPlace(force: true)
         }
     }
 
@@ -354,14 +374,97 @@ final class LeafPDFView: PDFView {
         let clamped = min(maxScaleFactor, max(minScaleFactor, scale))
         let rescaled = abs(scaleFactor - clamped) > 0.0005
         if rescaled { scaleFactor = clamped }
-        // PDFKit holds the old scroll offset while the window changes shape around
-        // it. When a whole page is meant to be showing, put that page back in place.
-        if fittedViewport != viewport || rescaled {
+        // PDFKit holds the old scroll offset while the window changes shape around it.
+        if fittedViewport != viewport || rescaled || alignsPageOnFit {
             fittedViewport = viewport
-            if store.fitMode == .page || (store.fitMode == .height && scrollsVertically) { go(to: page) }
+            if alignsPageOnFit || !isContinuous { go(to: page) } else if let place { restore(place) }
+            alignsPageOnFit = false
         }
         let percent = Int((scaleFactor * 100).rounded())
         if store.zoomPercent != percent { store.zoomPercent = percent }
+    }
+
+    // MARK: Place in the document
+
+    /// Where the reader is: a page, and how far its leading edge has gone past the window's.
+    private struct ReadingPlace {
+        let page: PDFPage
+        let along: CGFloat
+        let across: CGFloat
+    }
+
+    private var isContinuous: Bool { displayMode == .singlePageContinuous }
+    private var runsSideways: Bool { isContinuous && displayDirection == .horizontal }
+
+    /// Pages in a continuous run share one scale. Fitting each as it passes would
+    /// change the zoom and move the text under someone who is still scrolling.
+    func pageDidTurn() {
+        if !isContinuous { scheduleFit() }
+    }
+
+    /// Fit again because the reader asked to, with the page squared up in the window.
+    func fitFromCommand(alignsPage: Bool) {
+        rememberPlace(force: true)
+        alignsPageOnFit = alignsPage
+        scheduleFit()
+    }
+
+    private func frameInDocument(of page: PDFPage) -> NSRect? {
+        guard let documentView else { return nil }
+        return documentView.convert(convert(page.bounds(for: displayBox), from: page), from: self)
+    }
+
+    /// Recorded as the reader scrolls, never while the window is changing size.
+    func rememberPlace(force: Bool = false) {
+        guard isContinuous, let scrollView, let documentView, !applyingFit,
+              force || (!fitScheduled && scrollView.contentSize == lastViewportSize) else { return }
+        let visible = scrollView.contentView.bounds
+        let top = documentView.isFlipped ? visible.minY : visible.maxY
+        let corner = runsSideways ? NSPoint(x: visible.minX, y: visible.midY) : NSPoint(x: visible.midX, y: top)
+        guard let page = page(for: convert(corner, from: documentView), nearest: true),
+              let frame = frameInDocument(of: page), frame.width > 0, frame.height > 0 else { return }
+        let fromTop = documentView.isFlipped ? corner.y - frame.minY : frame.maxY - corner.y
+        place = runsSideways
+            ? ReadingPlace(page: page, along: (corner.x - frame.minX) / frame.width, across: fromTop / frame.height)
+            : ReadingPlace(page: page, along: fromTop / frame.height, across: (corner.x - frame.minX) / frame.width)
+    }
+
+    private func restore(_ place: ReadingPlace) {
+        guard document?.index(for: place.page) != NSNotFound, let scrollView, let documentView,
+              let frame = frameInDocument(of: place.page) else { return }
+        let clip = scrollView.contentView
+        var bounds = clip.bounds
+        let down = (runsSideways ? place.across : place.along) * frame.height
+        let y = documentView.isFlipped ? frame.minY + down : frame.maxY - down
+        if runsSideways {
+            bounds.origin = NSPoint(x: frame.minX + place.along * frame.width, y: y - bounds.height / 2)
+        } else {
+            bounds.origin = NSPoint(x: frame.minX + place.across * frame.width - bounds.width / 2,
+                                    y: documentView.isFlipped ? y : y - bounds.height)
+        }
+        clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+        scrollView.reflectScrolledClipView(clip)
+    }
+
+    /// Along a sideways run of pages, an up-and-down wheel movement becomes travel.
+    /// The event keeps its phases, so momentum and page tracking stay PDFKit's.
+    func turnedForRow(_ event: NSEvent) -> NSEvent {
+        guard runsSideways, let documentView, let scrollView else { return event }
+        // A trackpad gesture keeps the direction it began with, momentum included.
+        if event.phase == .began || (event.phase.isEmpty && event.momentumPhase.isEmpty) {
+            rowScrollIsVertical = abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX)
+        }
+        // A page taller than the window still needs its own vertical scrolling.
+        guard rowScrollIsVertical, documentView.frame.height <= scrollView.contentView.bounds.height + 1,
+              let turned = event.cgEvent?.copy() else { return event }
+        for (down, across) in [(CGEventField.scrollWheelEventDeltaAxis1, CGEventField.scrollWheelEventDeltaAxis2),
+                               (.scrollWheelEventPointDeltaAxis1, .scrollWheelEventPointDeltaAxis2),
+                               (.scrollWheelEventFixedPtDeltaAxis1, .scrollWheelEventFixedPtDeltaAxis2)] {
+            let values = (event.cgEvent?.getDoubleValueField(down) ?? 0, event.cgEvent?.getDoubleValueField(across) ?? 0)
+            turned.setDoubleValueField(down, value: values.1)
+            turned.setDoubleValueField(across, value: values.0)
+        }
+        return NSEvent(cgEvent: turned) ?? event
     }
 
     private func displayedSize(of page: PDFPage) -> NSSize {
@@ -390,13 +493,12 @@ final class LeafPDFView: PDFView {
         if store.selectionAnchor != anchor { store.selectionAnchor = anchor }
     }
 
-    /// The scroller's job belongs to the fore-edge, and the title bar is ours to
-    /// cover, so PDFKit must not inset the page or draw over its right-hand side.
+    /// The title bar is ours to cover, so PDFKit must not inset the page beneath it,
+    /// and a scroller that takes up room would leave a strip beside the page.
     private func bareScrollView() {
         guard let scrollView else { return }
         if scrollView.automaticallyAdjustsContentInsets { scrollView.automaticallyAdjustsContentInsets = false }
         if scrollView.contentInsets.top != 0 { scrollView.contentInsets = NSEdgeInsetsZero }
-        if scrollView.hasVerticalScroller { scrollView.hasVerticalScroller = false }
         if scrollView.scrollerStyle != .overlay { scrollView.scrollerStyle = .overlay }
     }
 
@@ -411,6 +513,12 @@ final class LeafPDFView: PDFView {
     override func go(to page: PDFPage) {
         cancelTransientInteractions()
         super.go(to: page)
+        // PDFKit leaves a sideways run where it was. Bring the page in directly.
+        if runsSideways, let frame = frameInDocument(of: page), let clip = scrollView?.contentView {
+            let slack = max(0, clip.bounds.width - frame.width) / 2
+            restore(ReadingPlace(page: page, along: -slack / max(1, frame.width), across: 0.5))
+        }
+        rememberPlace(force: true)
     }
 
     override func go(to destination: PDFDestination) {

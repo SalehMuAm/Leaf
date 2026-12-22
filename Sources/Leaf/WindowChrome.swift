@@ -159,7 +159,9 @@ struct WindowChrome: NSViewRepresentable {
             guard view.alphaValue != alpha else { return }
             if animated {
                 NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.16
+                    // In with the strip; out ahead of it, so they are never left on the page.
+                    context.duration = alpha > 0 ? 0.26 : 0.12
+                    context.timingFunction = CAMediaTimingFunction(name: alpha > 0 ? .easeIn : .easeOut)
                     view.animator().alphaValue = alpha
                 }
             } else {

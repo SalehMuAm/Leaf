@@ -50,6 +50,17 @@ final class EdgeChromeTests: XCTestCase {
         try await wait { chrome.shown.isEmpty }
     }
 
+    @MainActor func testOvershootingTheWindowIsForgivenForLonger() async throws {
+        let chrome = makeChrome()
+        chrome.overshootDelay = .milliseconds(400)
+        chrome.reveal(.top)
+        chrome.pointerLeft()
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(chrome.shown, [.top])
+        chrome.pointerMoved(to: CGPoint(x: 300, y: 400), in: size)
+        try await wait { chrome.shown.isEmpty }
+    }
+
     @MainActor func testTypingInAFieldKeepsTheBoardUntilItEnds() async throws {
         let chrome = makeChrome()
         chrome.reveal(.left)

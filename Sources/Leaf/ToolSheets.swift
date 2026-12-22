@@ -71,7 +71,7 @@ struct TextBoxSheet: View {
                     }.help("Delete this text box. You can undo the change.")
                 }
                 Spacer()
-                Button("Cancel", action: onDismiss).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: onDismiss).keyboardShortcut(.cancelAction).tint(.primary)
                 Button(annotation == nil ? "Place Text" : "Save Changes", action: submit)
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !validFontSize)
@@ -147,7 +147,7 @@ struct PageExtractionSheet: View {
             }.font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction).tint(.primary)
                 Button("Save Pages…") {
                     if case .success(let indices) = selection { onExport(indices) }
                 }

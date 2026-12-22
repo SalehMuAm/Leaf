@@ -39,6 +39,9 @@ struct ForeEdge: View {
     @ObservedObject var store: DocumentStore
     let isShown: Bool
     @State private var pointer: CGFloat?
+    /// Where the leaves are lifted, kept while they settle after the pointer has gone.
+    @State private var lift: CGFloat = 0
+    @State private var liftAmount: CGFloat = 0
     @State private var markedPages: Set<Int> = []
     @State private var preview: NSImage?
     @State private var showsFolio = false
@@ -52,26 +55,26 @@ struct ForeEdge: View {
         GeometryReader { geometry in
             let layout = ForeEdgeLayout(pageCount: store.pageCount, height: geometry.size.height)
             ZStack(alignment: .topTrailing) {
-                if isShown {
+                Drawer(edge: .trailing, isOpen: isShown, travel: restWidth + 12) {
                     leaves(layout)
                         .frame(width: restWidth + swell + 10)
                         .contentShape(Rectangle())
                         .onContinuousHover { phase in
-                            if case .active(let point) = phase { pointer = point.y } else { pointer = nil }
+                            if case .active(let point) = phase { touch(at: point.y) } else { letGo() }
                         }
                         .gesture(DragGesture(minimumDistance: 0).onChanged { riffle(to: $0.location.y, layout) })
-                        .transition(.move(edge: .trailing))
-                    if let pointer { peek(at: pointer, layout, height: geometry.size.height) }
-                } else if showsFolio {
+                }
+                if isShown, let pointer { peek(at: pointer, layout, height: geometry.size.height).transition(.opacity) }
+                if !isShown, showsFolio {
                     folio.offset(y: min(max(layout.y(of: store.currentPageIndex) - 13, 8), geometry.size.height - 34))
                         .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
-        .animation(.spring(duration: 0.26, bounce: 0), value: isShown)
+        .animation(.easeOut(duration: 0.14), value: pointer == nil)
         .animation(.easeOut(duration: 0.18), value: showsFolio)
-        .onChange(of: isShown) { _, shown in if !shown { pointer = nil } }
+        .onChange(of: isShown) { _, shown in if !shown { letGo() } }
         .task(id: "\(isShown)-\(store.pageRevision)-\(store.isModified)") { if isShown { await findMarks() } }
         .onChange(of: store.currentPageIndex) { _, _ in flashFolio() }
         .onAppear { lastDocument = store.document.map(ObjectIdentifier.init) }
@@ -82,35 +85,20 @@ struct ForeEdge: View {
     }
 
     private func leaves(_ layout: ForeEdgeLayout) -> some View {
-        let marks = Set(markedPages.map(layout.leaf))
-        let current = layout.leaf(of: store.currentPageIndex)
-        return Canvas { context, size in
-            func width(_ leaf: Int) -> CGFloat {
-                guard let pointer else { return restWidth }
-                let distance = (layout.top + (CGFloat(leaf) + 0.5) * layout.step - pointer) / 30
-                return restWidth + swell * exp(-distance * distance)
-            }
-            var block = Path()
-            for leaf in 0..<layout.leafCount {
-                block.addRect(CGRect(x: size.width - width(leaf), y: layout.top + CGFloat(leaf) * layout.step,
-                                     width: width(leaf), height: layout.step + 0.5))
-            }
-            context.drawLayer { shadowed in
-                shadowed.addFilter(.shadow(color: .black.opacity(0.32), radius: 7, x: -2))
-                shadowed.fill(block, with: .color(Color(nsColor: NSColor(leafHex: 0xF7F5F0))))
-            }
-            for leaf in 0..<layout.leafCount {
-                let y = layout.top + CGFloat(leaf) * layout.step
-                let edge = CGRect(x: size.width - width(leaf), y: y, width: width(leaf), height: 0.75)
-                context.fill(Path(edge), with: .color(Color(nsColor: NSColor(leafHex: 0x9B958A))))
-                if leaf == current || marks.contains(leaf) {
-                    let inset = leaf == current ? 0 : width(leaf) * 0.45
-                    context.fill(Path(CGRect(x: size.width - width(leaf) + inset, y: y, width: width(leaf) - inset,
-                                             height: max(2.5, layout.step))),
-                                 with: .color(leaf == current ? store.cloth.mark : LeafStyle.marigold))
-                }
-            }
-        }
+        LeafStack(layout: layout, current: layout.leaf(of: store.currentPageIndex),
+                  marks: Set(markedPages.map(layout.leaf)), color: store.cloth.mark,
+                  restWidth: restWidth, swell: swell, lift: lift, amount: liftAmount)
+    }
+
+    private func touch(at y: CGFloat) {
+        lift = y
+        pointer = y
+        if liftAmount != 1 { withAnimation(.smooth(duration: 0.22)) { liftAmount = 1 } }
+    }
+
+    private func letGo() {
+        pointer = nil
+        withAnimation(.smooth(duration: 0.26)) { liftAmount = 0 }
     }
 
     private func peek(at y: CGFloat, _ layout: ForeEdgeLayout, height: CGFloat) -> some View {
@@ -150,7 +138,7 @@ struct ForeEdge: View {
     }
 
     private func riffle(to y: CGFloat, _ layout: ForeEdgeLayout) {
-        pointer = y
+        touch(at: y)
         let page = layout.page(at: y)
         guard page != store.currentPageIndex else { return }
         store.goToPage(index: page)
@@ -179,5 +167,47 @@ struct ForeEdge: View {
             if document.page(at: index)?.annotations.contains(where: { kinds.contains($0.type ?? "") }) == true { found.insert(index) }
         }
         markedPages = found
+    }
+}
+
+/// The drawn stack. Animatable, so the leaves rise and settle instead of snapping.
+private struct LeafStack: View, Animatable {
+    let layout: ForeEdgeLayout
+    let current: Int
+    let marks: Set<Int>
+    let color: Color
+    let restWidth: CGFloat
+    let swell: CGFloat
+    let lift: CGFloat
+    var amount: CGFloat
+    var animatableData: CGFloat { get { amount } set { amount = newValue } }
+
+    var body: some View {
+        Canvas { context, size in
+            func width(_ leaf: Int) -> CGFloat {
+                let distance = (layout.top + (CGFloat(leaf) + 0.5) * layout.step - lift) / 30
+                return restWidth + swell * amount * exp(-distance * distance)
+            }
+            var block = Path()
+            for leaf in 0..<layout.leafCount {
+                block.addRect(CGRect(x: size.width - width(leaf), y: layout.top + CGFloat(leaf) * layout.step,
+                                     width: width(leaf), height: layout.step + 0.5))
+            }
+            context.drawLayer { shadowed in
+                shadowed.addFilter(.shadow(color: .black.opacity(0.32), radius: 7, x: -2))
+                shadowed.fill(block, with: .color(Color(nsColor: NSColor(leafHex: 0xF7F5F0))))
+            }
+            for leaf in 0..<layout.leafCount {
+                let y = layout.top + CGFloat(leaf) * layout.step
+                let edge = CGRect(x: size.width - width(leaf), y: y, width: width(leaf), height: 0.75)
+                context.fill(Path(edge), with: .color(Color(nsColor: NSColor(leafHex: 0x9B958A))))
+                if leaf == current || marks.contains(leaf) {
+                    let inset = leaf == current ? 0 : width(leaf) * 0.45
+                    context.fill(Path(CGRect(x: size.width - width(leaf) + inset, y: y, width: width(leaf) - inset,
+                                             height: max(2.5, layout.step))),
+                                 with: .color(leaf == current ? color : LeafStyle.marigold))
+                }
+            }
+        }
     }
 }
