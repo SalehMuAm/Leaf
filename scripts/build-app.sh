@@ -30,13 +30,12 @@ trap 'rm -rf "$stage_dir"' EXIT
 app_path="$stage_dir/Leaf.app"
 mkdir -p "$app_path/Contents/MacOS" "$app_path/Contents/Resources"
 cp "$bin_path/Leaf" "$app_path/Contents/MacOS/Leaf"
+# Local symbols are two thirds of the executable and are not needed to run it.
+# The unstripped copy stays in .build for reading crash reports.
+if [[ "$configuration" == release ]]; then
+  strip -x "$app_path/Contents/MacOS/Leaf"
+fi
 cp Resources/Leaf.icns Resources/LeafMark.png Resources/Welcome.pdf "$app_path/Contents/Resources/"
-# Preserve SwiftPM's resource bundle as well as the native app's direct resources.
-for bundle in "$bin_path"/*.bundle; do
-  if [[ -d "$bundle" ]]; then
-    ditto "$bundle" "$app_path/Contents/Resources/$(basename "$bundle")"
-  fi
-done
 if [[ -f LICENSE ]]; then
   cp LICENSE "$app_path/Contents/Resources/LICENSE"
 fi
@@ -51,8 +50,8 @@ cat > "$app_path/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>Leaf</string>
   <key>CFBundleDisplayName</key><string>Leaf</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>4</string>
-  <key>CFBundleShortVersionString</key><string>1.2.1</string>
+  <key>CFBundleVersion</key><string>5</string>
+  <key>CFBundleShortVersionString</key><string>1.2.2</string>
   <key>CFBundleIconFile</key><string>Leaf</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>

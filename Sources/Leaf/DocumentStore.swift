@@ -37,6 +37,15 @@ enum ReadingLayout: String, CaseIterable, Identifiable {
         case .twoUp: return "Two pages"
         }
     }
+    /// Short enough to sit under its picture.
+    var caption: String {
+        switch self {
+        case .vertical: return "Vertical"
+        case .horizontal: return "Horizontal"
+        case .single: return "One page"
+        case .twoUp: return "Two pages"
+        }
+    }
     var systemImage: String {
         switch self {
         case .vertical: return "rectangle.split.1x2"
@@ -48,24 +57,20 @@ enum ReadingLayout: String, CaseIterable, Identifiable {
 }
 
 enum CanvasTheme: String, CaseIterable, Identifiable {
-    case paper, light, dark
+    case cloth, paper, light, dark
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .paper: return "Warm paper"
+        case .cloth: return "Cloth"
+        case .paper: return "Paper"
         case .light: return "Light"
         case .dark: return "Dark"
         }
     }
-    var systemImage: String {
+    /// What shows around the page when the window is not the page's shape.
+    func backgroundColor(for cloth: Cloth) -> NSColor {
         switch self {
-        case .paper: return "sun.haze"
-        case .light: return "sun.max"
-        case .dark: return "moon"
-        }
-    }
-    var backgroundColor: NSColor {
-        switch self {
+        case .cloth: return cloth.surround
         case .paper: return NSColor(srgbRed: 0.90, green: 0.89, blue: 0.86, alpha: 1)
         case .light: return NSColor(srgbRed: 0.93, green: 0.94, blue: 0.94, alpha: 1)
         case .dark: return NSColor(srgbRed: 0.16, green: 0.18, blue: 0.18, alpha: 1)
@@ -78,6 +83,24 @@ struct SearchHit: Identifiable {
     let pageIndex: Int
     let excerpt: String
     let selection: PDFSelection
+
+    /// The words around a match on one line, without the half words left where the text was cut.
+    static func excerpt(from text: String, around match: String, cutAtStart: Bool, cutAtEnd: Bool) -> String {
+        func line(_ text: String) -> String {
+            text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+        }
+        var result = line(text)
+        let match = line(match)
+        if cutAtStart, let space = result.firstIndex(of: " "),
+           let found = result.range(of: match, options: .caseInsensitive), space < found.lowerBound {
+            result = "…" + result[result.index(after: space)...]
+        }
+        if cutAtEnd, let space = result.lastIndex(of: " "),
+           let found = result.range(of: match, options: [.caseInsensitive, .backwards]), space >= found.upperBound {
+            result = result[..<space] + "…"
+        }
+        return result
+    }
 }
 
 struct TextBoxDraft {
@@ -105,14 +128,23 @@ final class DocumentStore: NSObject, ObservableObject {
             pdfView?.applyReadingLayout(layout)
         }
     }
-    @Published var canvasTheme: CanvasTheme = .paper {
+    @Published var canvasTheme: CanvasTheme = .cloth {
         didSet {
             UserDefaults.standard.set(canvasTheme.rawValue, forKey: "canvasTheme")
-            pdfView?.backgroundColor = canvasTheme.backgroundColor
+            pdfView?.backgroundColor = canvasTheme.backgroundColor(for: cloth)
         }
     }
-    @Published var showSidebar = true
-    @Published var isFocusMode = false
+    /// Keeps the cover board open beside the page instead of over it.
+    @Published var showSidebar = false
+    /// Keeps the strip above the page. Off by default: an open file is only the page.
+    @Published var keepsControlsInView = false {
+        didSet { UserDefaults.standard.set(keepsControlsInView, forKey: "keepsControlsInView") }
+    }
+    @Published var isFullScreen = false
+    @Published var isMarking = false
+    /// Where a finished text selection sits in the canvas, measured from the top left.
+    @Published var selectionAnchor: CGRect?
+    @Published private(set) var shelfPageCounts: [String: Int] = [:]
     @Published var searchQuery = ""
     @Published var searchResults: [SearchHit] = []
     @Published var activeSearchIndex: Int?
@@ -124,7 +156,7 @@ final class DocumentStore: NSObject, ObservableObject {
     @Published var pendingTextBox: TextBoxDraft?
     @Published var editingTextBox: PDFAnnotation?
     @Published var activeDrawingTool: DrawingTool?
-    @Published var drawingColor: NSColor = .systemRed
+    @Published var drawingColor = NSColor(leafHex: 0xD7301F)
     @Published var drawingLineWidth: CGFloat = 2
 
     weak var pdfView: LeafPDFView?
@@ -135,6 +167,9 @@ final class DocumentStore: NSObject, ObservableObject {
         if let fileURL { return fileURL.deletingPathExtension().lastPathComponent }
         return document == nil ? "Leaf" : "Untitled"
     }
+    /// The welcome guide keeps one cloth; everything else is bound by file name.
+    var cloth: Cloth { titleOverride == nil ? .binding(for: documentTitle) : Self.welcomeCloth }
+    static let welcomeCloth = Cloth.all[5]
     var canUndo: Bool { activeTextUndoManager?.canUndo ?? undoManager.canUndo }
     var canRedo: Bool { activeTextUndoManager?.canRedo ?? undoManager.canRedo }
 
@@ -164,6 +199,8 @@ final class DocumentStore: NSObject, ObservableObject {
            let value = ReadingLayout(rawValue: stored) { layout = value }
         if let stored = UserDefaults.standard.string(forKey: "canvasTheme"),
            let value = CanvasTheme(rawValue: stored) { canvasTheme = value }
+        keepsControlsInView = UserDefaults.standard.bool(forKey: "keepsControlsInView")
+        shelfPageCounts = UserDefaults.standard.dictionary(forKey: "shelfPageCounts") as? [String: Int] ?? [:]
         recentURLs = (UserDefaults.standard.stringArray(forKey: "recentPDFs") ?? [])
             .map { URL(fileURLWithPath: $0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
@@ -241,6 +278,9 @@ final class DocumentStore: NSObject, ObservableObject {
         pendingTextBox = nil
         editingTextBox = nil
         activeDrawingTool = nil
+        isMarking = false
+        selectionAnchor = nil
+        if fitMode == .custom { fitMode = .page }
         changeID = UUID()
         savedChangeID = changeID
         isModified = false
@@ -248,6 +288,32 @@ final class DocumentStore: NSObject, ObservableObject {
         pageRevision += 1
         if !isWelcome { remember(url) }
         pdfView?.synchronize(with: self)
+    }
+
+    /// Put the document back on the shelf.
+    func closeDocument() {
+        guard document != nil, confirmDiscardIfNeeded() else { return }
+        cancelSearch()
+        undoManager.removeAllActions()
+        widgetSnapshots.removeAll()
+        document = nil
+        scopedURL?.stopAccessingSecurityScopedResource()
+        scopedURL = nil
+        fileURL = nil
+        titleOverride = nil
+        currentPageIndex = 0
+        searchQuery = ""
+        searchResults = []
+        activeSearchIndex = nil
+        selectionAvailable = false
+        selectionAnchor = nil
+        pendingTextBox = nil
+        editingTextBox = nil
+        activeDrawingTool = nil
+        isMarking = false
+        changeID = UUID()
+        savedChangeID = changeID
+        isModified = false
     }
 
     private func unlockIfNeeded(_ document: PDFDocument, filename: String,
@@ -372,7 +438,7 @@ final class DocumentStore: NSObject, ObservableObject {
         commitPendingEdits()
         currentPageIndex = boundedIndex
         pdfView?.go(to: page)
-        pdfView?.scheduleFit()
+        pdfView?.pageDidTurn()
         captureVisibleWidgets()
     }
 
@@ -401,7 +467,7 @@ final class DocumentStore: NSObject, ObservableObject {
 
     func setFitMode(_ mode: FitMode) {
         fitMode = mode
-        pdfView?.scheduleFit()
+        pdfView?.fitFromCommand(alignsPage: mode == .page)
     }
 
     func setLayout(_ mode: ReadingLayout) {
@@ -433,8 +499,11 @@ final class DocumentStore: NSObject, ObservableObject {
                 let expanded = selection.copy() as? PDFSelection
                 expanded?.extend(atStart: 45)
                 expanded?.extend(atEnd: 70)
-                let excerpt = (expanded?.string ?? selection.string ?? query)
-                    .components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+                let match = selection.range(at: 0, on: page)
+                let excerpt = SearchHit.excerpt(from: expanded?.string ?? selection.string ?? query,
+                                                around: selection.string ?? query,
+                                                cutAtStart: match.location > 45,
+                                                cutAtEnd: match.upperBound + 70 < page.numberOfCharacters)
                 selection.color = NSColor.systemYellow.withAlphaComponent(0.4)
                 self.searchResults.append(SearchHit(pageIndex: pageIndex, excerpt: excerpt, selection: selection))
                 if self.activeSearchIndex == nil { self.selectSearchResult(0) }
@@ -550,11 +619,15 @@ final class DocumentStore: NSObject, ObservableObject {
         pendingTextBox = nil
         editingTextBox = nil
         activeDrawingTool = tool
+        isMarking = true
         pdfView?.clearSelection()
         return true
     }
 
-    func endDrawing() { activeDrawingTool = nil }
+    func endDrawing() {
+        activeDrawingTool = nil
+        isMarking = false
+    }
 
     @discardableResult
     func addDrawing(tool: DrawingTool, points: [NSPoint], on page: PDFPage) -> Bool {
@@ -986,6 +1059,12 @@ final class DocumentStore: NSObject, ObservableObject {
         recentURLs.insert(url, at: 0)
         recentURLs = Array(recentURLs.prefix(8))
         UserDefaults.standard.set(recentURLs.map(\.path), forKey: "recentPDFs")
+        // The shelf needs page counts for spine widths. Remember them now rather
+        // than opening every recent file, which could prompt for folder access.
+        shelfPageCounts[url.path] = pageCount
+        let paths = Set(recentURLs.map(\.path))
+        shelfPageCounts = shelfPageCounts.filter { paths.contains($0.key) }
+        UserDefaults.standard.set(shelfPageCounts, forKey: "shelfPageCounts")
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
     }
 }

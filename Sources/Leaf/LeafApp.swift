@@ -9,12 +9,12 @@ struct LeafApp: App {
     var body: some Scene {
         Window("Leaf", id: "reader") {
             ReaderView(store: store)
-                .frame(minWidth: 820, minHeight: 580)
+                .frame(minWidth: PageWindow.minimum.width, minHeight: PageWindow.minimum.height)
                 .onAppear { appDelegate.connect(store) }
                 .onOpenURL { store.open(url: $0) }
         }
-        .defaultSize(width: 1220, height: 840)
-        .windowToolbarStyle(.unified)
+        .defaultSize(width: PageWindow.shelf.width, height: PageWindow.shelf.height)
+        .windowStyle(.hiddenTitleBar)
         .commands { LeafCommands(store: store) }
     }
 }
@@ -58,6 +58,8 @@ struct LeafCommands: Commands {
                 }
                 if store.recentURLs.isEmpty { Text("No recent documents") }
             }
+            Button("Back to Shelf", action: store.closeDocument)
+                .keyboardShortcut("w", modifiers: [.command, .shift]).disabled(store.document == nil)
         }
         CommandGroup(replacing: .saveItem) {
             Button("Save") { store.save() }.keyboardShortcut("s")
@@ -101,10 +103,15 @@ struct LeafCommands: Commands {
                 Button(layout.label) { store.setLayout(layout) }
             }
             Divider()
-            Button(store.isFocusMode ? "Leave Focus Mode" : "Enter Focus Mode") { store.isFocusMode.toggle() }
+            Toggle("Keep Controls in View", isOn: $store.keepsControlsInView)
                 .keyboardShortcut("f", modifiers: [.command, .shift])
-            Button(store.showSidebar ? "Hide Sidebar" : "Show Sidebar") { store.showSidebar.toggle() }
-                .keyboardShortcut("s", modifiers: [.command, .control])
+            Toggle("Keep Cover Open", isOn: $store.showSidebar)
+                .keyboardShortcut("s", modifiers: [.command, .control]).disabled(store.document == nil)
+            Menu("Around the Page") {
+                Picker("Around the Page", selection: $store.canvasTheme) {
+                    ForEach(CanvasTheme.allCases) { theme in Text(theme.label).tag(theme) }
+                }.pickerStyle(.inline).labelsHidden()
+            }
         }
         CommandMenu("Annotate") {
             Button("Highlight Selection", action: store.highlightSelection)

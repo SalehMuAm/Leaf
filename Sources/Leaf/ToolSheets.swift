@@ -31,8 +31,8 @@ struct TextBoxSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Label(annotation == nil ? "Add a text box" : "Edit text box", systemImage: "textformat")
-                .font(.system(size: 20, weight: .semibold, design: .serif))
+            Text(annotation == nil ? "Text box" : "Edit text box")
+                .font(LeafStyle.stamp(26))
             Text(annotation == nil ? "Type your text, then click on the page to place it." : "Update the text below. You can also drag the box to move it on the page.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             TextEditor(text: $text)
@@ -71,13 +71,13 @@ struct TextBoxSheet: View {
                     }.help("Delete this text box. You can undo the change.")
                 }
                 Spacer()
-                Button("Cancel", action: onDismiss).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: onDismiss).keyboardShortcut(.cancelAction).tint(.primary)
                 Button(annotation == nil ? "Place Text" : "Save Changes", action: submit)
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !validFontSize)
             }
         }
-        .padding(26).frame(width: 440).tint(LeafStyle.accent)
+        .padding(26).frame(width: 440)
         .onAppear { textFocused = true }
     }
 
@@ -117,8 +117,8 @@ struct PageExtractionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Label("Extract pages", systemImage: "doc.on.doc")
-                .font(.system(size: 20, weight: .semibold, design: .serif))
+            Text("Extract pages")
+                .font(LeafStyle.stamp(26))
             Text("Save part of this document as a separate PDF. The original stays intact.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 8) {
@@ -147,7 +147,7 @@ struct PageExtractionSheet: View {
             }.font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction).tint(.primary)
                 Button("Save Pages…") {
                     if case .success(let indices) = selection { onExport(indices) }
                 }
@@ -155,7 +155,7 @@ struct PageExtractionSheet: View {
                 .disabled((try? selection.get()) == nil)
             }
         }
-        .padding(26).frame(width: 440).tint(LeafStyle.accent)
+        .padding(26).frame(width: 440)
         .onAppear { rangeFocused = true }
     }
 }

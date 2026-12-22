@@ -4,9 +4,9 @@
 
 A lightweight native macOS PDF reader and annotation editor. Built with Swift, AppKit, SwiftUI, and Apple's PDFKit, with no third-party dependencies.
 
-Leaf gives the page room to breathe: a quiet sage interface, readable controls, a collapsible sidebar, and fast access to the ways you actually read.
+An open document is the page and nothing else. Move the pointer to an edge of the window and the controls arrive: the strip at the top, the cover with contents, pages and find on the left, and every page as a leaf on the right. Move away and they go.
 
-![Leaf showing its welcome PDF, document outline, page navigation, and fit controls](docs/images/reading.png)
+![Leaf with its cover open over a page, showing the contents and the strip of controls](docs/images/reading.png)
 
 **Early public beta.** The deployment target is macOS 14 or newer. The app has been tested locally on Apple silicon with macOS 26.6.2 and Xcode 26.6 (Swift 6.3.3, SDK 26.5). Compatibility with Intel Macs and older macOS versions still needs hands-on testing.
 
@@ -20,26 +20,29 @@ Leaf gives the page room to breathe: a quiet sage interface, readable controls, 
 - Add text boxes, place them anywhere on a page, drag to move, and double-click to edit. Text size and all edits support undo.
 - Draw with a freehand pen or add rectangles, ellipses, lines, and arrows. Choose a stroke color and width; each gesture supports undo and saves as a standard PDF annotation.
 - Extract page ranges into a separate PDF while keeping the original document intact.
-- Focus mode, warm/light/dark reading backgrounds, and recent documents.
+- A shelf of recent documents, each bound in its own cloth colour. Cloth, warm, light, or dark ground around the page.
+- Keep Controls in View, for anyone who prefers them always on screen. VoiceOver turns this on by itself.
 - Save annotations or save a separate copy; print with the native macOS dialog.
 - Includes a five-page welcome PDF for trying the reading and annotation tools.
 
 Leaf is an annotation editor. It does not rewrite or reflow a PDF's existing text.
 
-Find **Add Text Box…** and **Extract Pages…** in the existing **…** toolbar menu. Text boxes also live in **Annotate**; extraction is available in **File**. Extraction accepts entries such as `1–3, 5` and saves selected pages in document order, including their annotations.
+Find **Add Text Box…** and **Extract Pages…** in the **…** menu at the top of the window. Text boxes also live in **Annotate**; extraction is available in **File**. Extraction accepts entries such as `1–3, 5` and saves selected pages in document order, including their annotations.
 
-Choose **… → Draw & Shapes** (or use **Annotate**) for the pen and shape tools. A compact palette appears while drawing; drag on a page to add a mark. Choose **Done** or press Escape to return to reading. Right-click a drawing to delete it. Escape during a drag cancels the current mark without changing the PDF.
+Choose **Tools** at the top of the window (or use **Annotate**) for highlights, text boxes, notes, the pen, and shapes. A tray appears at the foot of the page with every tool named; pick the pen or a shape and drag on the page to add a mark. Choose **Done** or press Escape to return to reading. Right-click a drawing to delete it. Escape during a drag cancels the current mark without changing the PDF.
 
 <details>
 <summary>See the drawing tools</summary>
 
-![Leaf's contextual palette with a pen, rectangle, ellipse, line, arrow, color, and stroke width](docs/images/drawing-tools.png)
+![Leaf's tool tray: highlight, text box, note, pen, rectangle, ellipse, line, and arrow, with colors and line widths above](docs/images/drawing-tools.png)
 
 </details>
 
 ## Install
 
-Download the Apple silicon (`arm64`) ZIP from [Releases](https://github.com/SalehMuAm/Leaf/releases), unzip it, and move **Leaf.app** to **Applications**. Release assets include a SHA-256 checksum file.
+Download the Apple silicon (`arm64`) disk image (`.dmg`) from [Releases](https://github.com/SalehMuAm/Leaf/releases), open it, and drag **Leaf** onto the **Applications** shortcut. Release 1.2.1 has only a ZIP: unzip it and move **Leaf.app** to **Applications** yourself. Release assets include SHA-256 checksum files.
+
+To open PDFs in Leaf by default, select a PDF in Finder, press Command-I, choose **Leaf** under **Open with**, then click **Change All…**. Install Leaf in Applications first: that is where Finder's app chooser looks.
 
 The initial beta uses an ad hoc signature and is **not notarized by Apple**. macOS may block the downloaded app; building from source is available below. Developer ID signing and notarization remain release follow-ups. See Apple's [guidance for opening apps from outside the App Store](https://support.apple.com/en-us/102445).
 
@@ -50,17 +53,19 @@ Requires macOS 14 or newer and Apple's Swift toolchain (Xcode or Command Line To
 ```bash
 git clone https://github.com/SalehMuAm/Leaf.git
 cd Leaf
-./scripts/build-app.sh
-open dist/Leaf.app
+./scripts/install-app.sh
+open /Applications/Leaf.app
 ```
 
-For a faster development build, use `./scripts/build-app.sh --debug`. The app is signed locally with an ad hoc signature. Copy `dist/Leaf.app` into your Applications folder if you want to keep it there.
+`install-app.sh` builds Leaf, puts it in Applications, and registers it with Finder as a PDF app. To build without installing, run `./scripts/build-app.sh`; the app is left in `dist/Leaf.app`.
+
+For a faster development build, use `./scripts/build-app.sh --debug`. The app is signed locally with an ad hoc signature.
 
 ```bash
 swift run Leaf
 ```
 
-You can also open `Package.swift` in Xcode. The welcome PDF and icon resources are bundled by SwiftPM, so launching from another working directory works. See [release instructions](docs/RELEASING.md) to create ZIPs and checksums or configure Developer ID signing.
+You can also open `Package.swift` in Xcode. The welcome PDF and icon resources are bundled by SwiftPM, so launching from another working directory works. See [release instructions](docs/RELEASING.md) to create disk images, ZIPs, and checksums or configure Developer ID signing.
 
 ## Keyboard shortcuts
 
@@ -79,8 +84,9 @@ You can also open `Package.swift` in Xcode. The welcome PDF and icon resources a
 | Add text box | Command-Shift-T |
 | Draw with pen | Command-Shift-D |
 | Extract pages | Command-Shift-E |
-| Focus mode | Command-Shift-F |
-| Toggle sidebar | Command-Control-S |
+| Keep controls in view | Command-Shift-F |
+| Keep the cover open | Command-Control-S |
+| Back to the shelf | Command-Shift-W |
 
 Press Escape to cancel text placement. Double-click a text box to edit or delete it; drag it to move it.
 
