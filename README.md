@@ -8,6 +8,10 @@ An open document is the page and nothing else. Move the pointer to an edge of th
 
 ![Leaf with its cover open over a page, showing the contents and the strip of controls](docs/images/reading.png)
 
+Recent documents wait on a shelf, each as a cloth-bound book that is thicker the more pages it has.
+
+![Leaf's shelf: recent PDFs standing as cloth-bound books of different colors and thicknesses](docs/images/shelf.png)
+
 **Early public beta.** The deployment target is macOS 14 or newer. The app has been tested locally on Apple silicon with macOS 26.6.2 and Xcode 26.6 (Swift 6.3.3, SDK 26.5). Compatibility with Intel Macs and older macOS versions still needs hands-on testing.
 
 ## Features
@@ -31,16 +35,11 @@ Find **Add Text Box…** and **Extract Pages…** in the **…** menu at the top
 
 Choose **Tools** at the top of the window (or use **Annotate**) for highlights, text boxes, notes, the pen, and shapes. A tray appears at the foot of the page with every tool named; pick the pen or a shape and drag on the page to add a mark. Choose **Done** or press Escape to return to reading. Right-click a drawing to delete it. Escape during a drag cancels the current mark without changing the PDF.
 
-<details>
-<summary>See the drawing tools</summary>
-
-![Leaf's tool tray: highlight, text box, note, pen, rectangle, ellipse, line, and arrow, with colors and line widths above](docs/images/drawing-tools.png)
-
-</details>
+![A page with a highlight, a pen line, and a text box, above Leaf's tool tray: highlight, text box, note, pen, rectangle, ellipse, line, and arrow, with colors and line widths](docs/images/drawing-tools.png)
 
 ## Install
 
-Download the Apple silicon (`arm64`) disk image (`.dmg`) from [Releases](https://github.com/SalehMuAm/Leaf/releases), open it, and drag **Leaf** onto the **Applications** shortcut. Release 1.2.1 has only a ZIP: unzip it and move **Leaf.app** to **Applications** yourself. Release assets include SHA-256 checksum files.
+Download the Apple silicon (`arm64`) disk image (`.dmg`) from [Releases](https://github.com/SalehMuAm/Leaf/releases), open it, and drag **Leaf** onto the **Applications** shortcut. A ZIP is there too, if you prefer one. Release assets include SHA-256 checksum files.
 
 To open PDFs in Leaf by default, select a PDF in Finder, press Command-I, choose **Leaf** under **Open with**, then click **Change All…**. Install Leaf in Applications first: that is where Finder's app chooser looks.
 

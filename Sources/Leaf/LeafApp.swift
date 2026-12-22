@@ -34,6 +34,34 @@ final class LeafAppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// SwiftUI answers a file opened from Finder by closing the window to make a new
+    /// one, and closing the last window quits the app. It may do that at launch, when
+    /// there is no window yet. From then on the open window takes the file itself.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(
+            self, andSelector: #selector(openDocuments(_:reply:)),
+            forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEOpenDocuments))
+    }
+
+    @objc private func openDocuments(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        let urls = Self.fileURLs(in: event)
+        guard !urls.isEmpty else { return }
+        if let store, let window = NSApp.windows.first(where: { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }) {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+            store.open(url: urls[0])
+        } else {
+            NSApp.delegate?.application?(NSApp, open: urls)
+        }
+    }
+
+    static func fileURLs(in event: NSAppleEventDescriptor) -> [URL] {
+        guard let list = event.paramDescriptor(forKeyword: keyDirectObject) else { return [] }
+        // A single file may arrive on its own instead of in a list.
+        let items = list.numberOfItems > 0 ? (1...list.numberOfItems).compactMap(list.atIndex) : [list]
+        return items.compactMap(\.fileURLValue)
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let url = urls.first else { return }
         if let store { store.open(url: url) } else { pendingURL = url }
