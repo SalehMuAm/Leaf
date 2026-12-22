@@ -44,6 +44,8 @@ jobs:
         with:
           name: Leaf-macos-arm64-beta
           path: |
+            dist/Leaf-*-macos-arm64.dmg
+            dist/Leaf-*-macos-arm64.dmg.sha256
             dist/Leaf-*-macos-arm64.zip
             dist/Leaf-*-macos-arm64.zip.sha256
           if-no-files-found: error

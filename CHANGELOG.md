@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2 — Unreleased
+
+- Add a disk image with an Applications shortcut, so Leaf is installed where Finder's **Open With** chooser looks for it.
+- Add `scripts/install-app.sh` to build Leaf, install it in Applications, and register it as a PDF app.
+
 ## 1.2.1 — Public beta
 
 First public beta of Leaf, a native macOS PDF reader and annotation editor. Code, documentation, and included assets are available under the MIT license.
