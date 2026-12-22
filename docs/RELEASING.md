@@ -1,6 +1,6 @@
 # Releasing Leaf
 
-The first public beta was **1.2.1** (`v1.2.1-beta.1`). The next release is **1.2.2**, with the prerelease tag **`v1.2.2-beta.1`**. The app version and build number are defined in the `Info.plist` template in [`scripts/build-app.sh`](../scripts/build-app.sh): version `1.2.2`, build `5`.
+The first public beta was **1.2.1** (`v1.2.1-beta.1`). The current one is **1.2.2** (`v1.2.2-beta.1`). The app version and build number are defined in the `Info.plist` template in [`scripts/build-app.sh`](../scripts/build-app.sh): version `1.2.2`, build `5`.
 
 ## Prepare and verify
 
@@ -14,7 +14,7 @@ The first public beta was **1.2.1** (`v1.2.1-beta.1`). The next release is **1.2
 
 3. Record the actual macOS version, Swift version, SDK, architecture, and test result. PDFKit rendering tests need access to macOS graphics services.
 
-The current verified environment is Apple silicon (`arm64`), macOS 26.6.2, Swift 6.3.3, and the macOS 26.5 SDK, with 65 passing tests. The deployment target is macOS 14. This does not establish compatibility on every macOS release from 14 onward. The current beta has no verified Intel or universal build.
+The current verified environment is Apple silicon (`arm64`), macOS 26.6.2, Swift 6.3.3, and the macOS 26.5 SDK, with 83 passing tests. The deployment target is macOS 14. This does not establish compatibility on every macOS release from 14 onward. The current beta has no verified Intel or universal build.
 
 ## Package contents
 
