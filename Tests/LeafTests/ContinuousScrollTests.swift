@@ -69,9 +69,19 @@ import XCTest
     func testAnUpAndDownWheelTravelsAlongASidewaysRow() throws {
         try show(.horizontal, fit: .page)
         let turned = view.turnedForRow(try wheel(down: -30))
-        XCTAssertEqual(turned.scrollingDeltaX, -30, accuracy: 0.01)
-        XCTAssertEqual(turned.scrollingDeltaY, 0, accuracy: 0.01)
+        let geometry = "scale \(view.scaleFactor), document \(view.documentView?.frame ?? .zero), clip \(try clip().bounds)"
+        XCTAssertEqual(turned.scrollingDeltaX, -30, accuracy: 0.01, geometry)
+        XCTAssertEqual(turned.scrollingDeltaY, 0, accuracy: 0.01, geometry)
         try show(.vertical, fit: .page)
+        XCTAssertEqual(view.turnedForRow(try wheel(down: -30)).scrollingDeltaY, -30, accuracy: 0.01)
+    }
+
+    func testAPageTallerThanTheWindowStillScrollsUpAndDownInARow() throws {
+        try show(.horizontal, fit: .page)
+        store.fitMode = .custom
+        view.scaleFactor = 3
+        settle()
+        XCTAssertFalse(view.visiblePages.isEmpty)
         XCTAssertEqual(view.turnedForRow(try wheel(down: -30)).scrollingDeltaY, -30, accuracy: 0.01)
     }
 

@@ -449,13 +449,17 @@ final class LeafPDFView: PDFView {
     /// Along a sideways run of pages, an up-and-down wheel movement becomes travel.
     /// The event keeps its phases, so momentum and page tracking stay PDFKit's.
     func turnedForRow(_ event: NSEvent) -> NSEvent {
-        guard runsSideways, let documentView, let scrollView else { return event }
+        guard runsSideways else { return event }
         // A trackpad gesture keeps the direction it began with, momentum included.
         if event.phase == .began || (event.phase.isEmpty && event.momentumPhase.isEmpty) {
             rowScrollIsVertical = abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX)
         }
         // A page taller than the window still needs its own vertical scrolling.
-        guard rowScrollIsVertical, documentView.frame.height <= scrollView.contentView.bounds.height + 1,
+        // Measured as shown in the window: PDFKit's own document frame differs by macOS version.
+        let pagesFit = visiblePages.allSatisfy {
+            convert($0.bounds(for: displayBox), from: $0).height <= bounds.height + 1
+        }
+        guard rowScrollIsVertical, pagesFit,
               let turned = event.cgEvent?.copy() else { return event }
         for (down, across) in [(CGEventField.scrollWheelEventDeltaAxis1, CGEventField.scrollWheelEventDeltaAxis2),
                                (.scrollWheelEventPointDeltaAxis1, .scrollWheelEventPointDeltaAxis2),
